@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微信助手 · 聊天记录待办</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --line:#e4e7ec; --text:#1f2328; --sub:#6b7280;
+    --accent:#2563eb; --accent-soft:#eff4ff; --green:#16a34a; --green-soft:#eefbf2;
+    --amber:#d97706; --amber-soft:#fff8eb; --red:#dc2626; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    height:56px;display:flex;align-items:center;gap:14px;padding:0 20px;
+    background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;
+  }
+  .brand{font-size:15px;font-weight:650;letter-spacing:.2px}
+  .brand span{color:var(--sub);font-weight:400;margin-left:8px;font-size:12.5px}
+  .wx-status{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sub)}
+  .dot{width:7px;height:7px;border-radius:50%;background:#cbd5e1;flex:none}
+  .dot.ok{background:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+  .dot.err{background:var(--red);box-shadow:0 0 0 3px #fdecec}
+
+  main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;padding:16px;align-items:start}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+  .card + .card{margin-top:16px}
+  .card-h{
+    display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);
+    font-weight:600;font-size:13.5px;
+  }
+  .card-h .hint{margin-left:auto;font-weight:400;color:var(--sub);font-size:12px}
+  .card-b{padding:14px 16px}
+
+  /* ---------- 群列表 ---------- */
+  .search{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+    font:inherit;font-size:13px;outline:none;background:#fbfcfd}
+  .search:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px var(--accent-soft)}
+  .g-tools{display:flex;gap:8px;margin:10px 0 6px;font-size:12.5px}
+  .g-tools button{background:none;border:none;color:var(--accent);cursor:pointer;padding:2px 0;font:inherit}
+  .g-tools button:hover{text-decoration:underline}
+  .g-tools .sp{margin-left:auto;color:var(--sub)}
+  .g-list{max-height:calc(100vh - 300px);min-height:220px;overflow:auto;margin:0 -6px;padding:0 6px}
+  .g-row{display:flex;align-items:flex-start;gap:9px;padding:7px 8px;border-radius:8px;cursor:pointer}
+  .g-row:hover{background:#f7f9fb}
+  .g-row input{margin-top:3px;accent-color:var(--accent);flex:none;width:15px;height:15px}
+  .g-name{font-size:13px;line-height:1.35;word-break:break-all}
+  .g-meta{font-size:11.5px;color:var(--sub);margin-top:2px;display:flex;gap:8px}
+  .badge{background:var(--accent-soft);color:var(--accent);border-radius:20px;padding:0 7px;font-size:11px}
+  .badge.hot{background:var(--amber-soft);color:var(--amber)}
+
+  /* ---------- 控件 ---------- */
+  .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .row + .row{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+  .lbl{font-size:13px;color:var(--sub);min-width:74px}
+  input[type=time],select{padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit;
+    font-size:13px;background:#fff;outline:none;color:var(--text)}
+  input[type=time]:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .switch{position:relative;width:40px;height:22px;flex:none}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .slider{position:absolute;inset:0;background:#d6dbe3;border-radius:22px;cursor:pointer;transition:.18s}
+  .slider:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;
+    border-radius:50%;transition:.18s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .switch input:checked + .slider{background:var(--green)}
+  .switch input:checked + .slider:before{transform:translateX(18px)}
+
+  button.btn{
+    padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);
+    font:inherit;font-size:13px;cursor:pointer;transition:.12s;
+  }
+  button.btn:hover{border-color:#cfd6df;background:#fbfcfd}
+  button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.btn.primary:hover{background:#1d4fd8}
+  button.btn.run{background:var(--green);border-color:var(--green);color:#fff}
+  button.btn.run:hover{background:#128a3e}
+  button.btn:disabled{opacity:.5;cursor:not-allowed}
+  .spacer{margin-left:auto}
+
+  /* ---------- 进度 ---------- */
+  .run-wrap{margin-top:14px;display:none}
+  .run-wrap.show{display:block}
+  .progress{height:4px;background:#eef1f5;border-radius:4px;overflow:hidden}
+  .progress i{display:block;height:100%;width:35%;background:var(--green);border-radius:4px;
+    animation:slide 1.2s ease-in-out infinite}
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+  .run-phase{margin-top:8px;font-size:12.5px;color:var(--sub);font-family:ui-monospace,Consolas,monospace}
+  .run-log{margin-top:8px;background:#0f172a;color:#c8d4e4;border-radius:8px;padding:10px 12px;
+    font:12px/1.65 ui-monospace,Consolas,monospace;max-height:180px;overflow:auto;white-space:pre-wrap}
+  .run-log .ok{color:#6ee7a8}
+  .run-log .err{color:#fca5a5}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tab{padding:7px 12px;font-size:13px;color:var(--sub);cursor:pointer;border-radius:7px 7px 0 0;
+    border:1px solid transparent;border-bottom:none;background:none;font-family:inherit}
+  .tab:hover{color:var(--text);background:#f7f9fb}
+  .tab.active{color:var(--text);background:var(--card);border-color:var(--line);font-weight:600;
+    margin-bottom:-1px;padding-bottom:8px}
+  .pane{display:none;padding:14px 16px}
+  .pane.active{display:block}
+  .md{font-size:13.5px;line-height:1.75;max-height:calc(100vh - 430px);min-height:200px;overflow:auto}
+  .md h1{font-size:16px;margin:0 0 10px}
+  .md h2{font-size:14px;margin:18px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+  .md h3{font-size:13.5px;margin:14px 0 6px}
+  .md p{margin:6px 0}
+  .md blockquote{margin:6px 0 14px;padding:7px 12px;border-left:3px solid var(--line);color:#4b5563;
+    background:#fafbfc;border-radius:0 6px 6px 0;word-break:break-word}
+  .md h3 + blockquote{margin-top:4px}
+  .md code{background:#f1f3f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  .md a{color:var(--accent)}
+  .md ul,.md ol{margin:6px 0;padding-left:22px}
+  .md li{margin:3px 0}
+
+  /* ---------- 表单 ---------- */
+  .fld{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--sub)}
+  .fld input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;
+    font:inherit;font-size:13px;background:#fff;outline:none;color:var(--text)}
+  .fld input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .kv.warn{color:var(--amber)}
+
+  .file-list{display:flex;flex-direction:column;gap:2px;max-height:320px;overflow:auto}
+  .file-row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:7px;
+    font-size:12.5px;cursor:pointer}
+  .file-row:hover{background:#f7f9fb}
+  .file-row .tag{font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+  .file-row .nm{font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  .file-row .sz{margin-left:auto;color:var(--sub);font-size:11.5px;flex:none}
+
+  .empty{color:var(--sub);font-size:13px;padding:20px 0;text-align:center}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:#1f2328;color:#fff;
+    padding:10px 18px;border-radius:9px;font-size:13px;opacity:0;transition:.22s;pointer-events:none;z-index:99}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .kv{font-size:12.5px;color:var(--sub)}
+  .kv b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">微信助手 <span>聊天记录 → 摘要 → 待办</span></div>
+  <div class="wx-status">
+    <span class="dot" id="wdot"></span>
+    <span id="wtxt">检查中…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 左：群列表 ============ -->
+  <aside class="card">
+    <div class="card-h">选择要读取的群 <span class="hint" id="selCount">已选 0</span></div>
+    <div class="card-b">
+      <input class="search" id="gsearch" placeholder="搜索群名…" autocomplete="off">
+      <div class="g-tools">
+        <button onclick="selectAll(true)">全选</button>
+        <button onclick="selectAll(false)">清空</button>
+        <button onclick="selectTop()">选有动静的</button>
+        <span class="sp" id="gtotal"></span>
+      </div>
+      <div class="g-list" id="glist"><div class="empty">加载中…</div></div>
+      <div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+        <button class="btn primary" onclick="saveSelected()">保存选择</button>
+        <span class="kv" id="saveHint"></span>
+      </div>
+    </div>
+  </aside>
+
+  <section>
+    <!-- ============ 定时 ============ -->
+    <div class="card">
+      <div class="card-h">定时读取 <span class="hint">到点自动跑一次</span></div>
+      <div class="card-b">
+        <div class="row">
+          <label class="switch">
+            <input type="checkbox" id="schedOn">
+            <span class="slider"></span>
+          </label>
+          <span class="lbl" style="min-width:auto">每天</span>
+          <input type="time" id="schedTime" value="22:00">
+          <span class="lbl" style="min-width:auto">读取范围</span>
+          <select id="daysSel">
+            <option value="1">今天</option>
+            <option value="3">近 3 天</option>
+            <option value="7">近 7 天</option>
+          </select>
+          <button class="btn primary spacer" onclick="saveSchedule()">保存设置</button>
+        </div>
+        <div class="row" style="border-top:none;padding-top:6px;margin-top:6px">
+          <span class="kv" id="lastRun">还没有运行记录</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 立即读取 ============ -->
+    <div class="card">
+      <div class="card-h">立即读取 <span class="hint">随时手动跑一次</span></div>
+      <div class="card-b">
+        <div class="row">
+          <button class="btn run" id="runBtn" onclick="runNow()">现在读取</button>
+          <span class="kv" id="runHint">会重新解密数据库并生成摘要 + 待办</span>
+        </div>
+        <div class="run-wrap" id="runWrap">
+          <div class="progress"><i></i></div>
+          <div class="run-phase" id="runPhase">准备中…</div>
+          <div class="run-log" id="runLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ AI 设置 ============ -->
+    <div class="card">
+      <div class="card-h">AI 日报 <span class="hint">可选 · 不配也能跑，只是没有归纳</span></div>
+      <div class="card-b">
+        <div class="row">
+          <label class="switch">
+            <input type="checkbox" id="llmOn">
+            <span class="slider"></span>
+          </label>
+          <span class="lbl" style="min-width:auto">启用</span>
+          <select id="llmPreset" onchange="applyPreset()">
+            <option value="">选服务商自动填（可跳过）</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="moonshot">Moonshot / Kimi</option>
+            <option value="dashscope">阿里通义（兼容模式）</option>
+            <option value="zhipu">智谱 GLM</option>
+            <option value="siliconflow">硅基流动</option>
+            <option value="ollama">本地 Ollama</option>
+          </select>
+          <button class="btn primary spacer" onclick="saveLlm()">保存</button>
+          <button class="btn" onclick="testLlm()">测试连接</button>
+        </div>
+        <div class="grid2">
+          <label class="fld">接口地址
+            <input id="llmBase" placeholder="https://api.deepseek.com/v1" spellcheck="false">
+          </label>
+          <label class="fld">模型名
+            <input id="llmModel" placeholder="deepseek-chat" spellcheck="false">
+          </label>
+        </div>
+        <div class="row" style="border-top:none;padding-top:0;margin-top:12px;align-items:flex-end">
+          <label class="fld" style="flex:1">API Key
+            <input id="llmKey" type="password" placeholder="sk-…  只存在本机 config.json" spellcheck="false">
+          </label>
+          <button class="btn" id="keyBtn" onclick="toggleKey()">显示</button>
+        </div>
+        <div class="kv" id="llmHint" style="margin-top:10px">
+          只要接口兼容 OpenAI（<code>/chat/completions</code>）就能用。Key 只写在本机 config.json，不会发到别处。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 结果 ============ -->
+    <div class="card">
+      <div class="card-h">生成结果
+        <span class="hint" id="resHint"></span>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-pane="pane-todo">待办候选</button>
+        <button class="tab" data-pane="pane-chat">聊天摘要</button>
+        <button class="tab" data-pane="pane-ai">AI 日报</button>
+        <button class="tab" data-pane="pane-logs">运行日志</button>
+        <button class="tab" data-pane="pane-files">文件</button>
+      </div>
+      <div class="pane active" id="pane-todo"><div class="md empty" id="md-todos">还没有生成</div></div>
+      <div class="pane" id="pane-chat"><div class="md empty" id="md-chat">还没有生成</div></div>
+      <div class="pane" id="pane-ai"><div class="md empty" id="md-ai">需要在服务端配置 API Key 才会生成</div></div>
+      <div class="pane" id="pane-logs">
+        <div class="file-list" id="logList"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="pane" id="pane-files">
+        <div class="file-list" id="fileList"><div class="empty">加载中…</div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let GROUPS = [], SEL = new Set(), RUNNING = false, POLL = null;
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove('show'), 1900);
+}
+async function api(path, opt){
+  const r = await fetch(path, opt);
+  const ct = r.headers.get('content-type')||'';
+  return ct.includes('json') ? r.json() : r.text();
+}
+
+/* ---------- 群列表 ---------- */
+async function loadGroups(){
+  const d = await api('/api/groups');
+  if(d.error){ $('#glist').innerHTML = `<div class="empty">读取失败：${d.error}</div>`; return; }
+  GROUPS = d.groups; SEL = new Set(GROUPS.filter(g=>g.selected).map(g=>g.user));
+  render();
+}
+function render(){
+  const kw = ($('#gsearch').value||'').trim();
+  const list = GROUPS.filter(g => !kw || g.name.includes(kw));
+  $('#gtotal').textContent = `${GROUPS.length} 个群`;
+  $('#selCount').textContent = `已选 ${SEL.size}`;
+  if(!list.length){ $('#glist').innerHTML = '<div class="empty">没有匹配的群</div>'; return; }
+  $('#glist').innerHTML = list.map(g=>`
+    <label class="g-row">
+      <input type="checkbox" ${SEL.has(g.user)?'checked':''} onchange="toggle('${g.user}',this.checked)">
+      <div style="min-width:0">
+        <div class="g-name">${esc(g.name)}</div>
+        <div class="g-meta">
+          ${g.today?`<span class="badge ${g.today>=20?'hot':''}">今日 ${g.today}</span>`:'<span>今日 0</span>'}
+          <span>${g.members||'?'} 人</span>
+        </div>
+      </div>
+    </label>`).join('');
+}
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function toggle(u,on){ on?SEL.add(u):SEL.delete(u); $('#selCount').textContent = `已选 ${SEL.size}`; }
+$('#gsearch').addEventListener('input', render);
+function selectAll(on){
+  const kw = ($('#gsearch').value||'').trim();
+  GROUPS.filter(g=>!kw||g.name.includes(kw)).forEach(g=> on?SEL.add(g.user):SEL.delete(g.user));
+  render();
+}
+function selectTop(){
+  const kw = ($('#gsearch').value||'').trim();
+  GROUPS.filter(g=>(!kw||g.name.includes(kw)) && g.today>0).forEach(g=>SEL.add(g.user));
+  render();
+}
+async function saveSelected(){
+  const r = await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({selected:[...SEL]})});
+  if(r.ok){ toast(`已保存 ${SEL.size} 个群`); $('#saveHint').textContent = `已保存 ${SEL.size} 个`; }
+  else toast('保存失败');
+}
+
+/* ---------- 定时 ---------- */
+async function saveSchedule(){
+  const r = await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({schedule:{enabled:$('#schedOn').checked, time:$('#schedTime').value},
+                         days:parseInt($('#daysSel').value)})});
+  if(r.ok) toast($('#schedOn').checked ? `已开启：每天 ${$('#schedTime').value}` : '定时已关闭');
+  else toast('保存失败');
+}
+$('#schedOn').addEventListener('change', saveSchedule);
+$('#schedTime').addEventListener('change', saveSchedule);
+$('#daysSel').addEventListener('change', saveSchedule);
+
+/* ---------- 运行 ---------- */
+async function runNow(){
+  if(RUNNING) return;
+  const r = await api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({days:parseInt($('#daysSel').value)})});
+  if(!r.ok){ toast(r.error||'启动失败'); return; }
+  startPoll();
+}
+function startPoll(){
+  $('#runWrap').classList.add('show');
+  $('#runBtn').disabled = true;
+  RUNNING = true;
+  clearInterval(POLL);
+  POLL = setInterval(poll, 1200);
+  poll();
+}
+async function poll(){
+  const s = await api('/api/status');
+  const log = $('#runLog');
+  log.innerHTML = (s.lines||[]).map(l=>{
+    const cls = l.includes('出错')||l.includes('!!') ? 'err' : (l.includes('完成')?'ok':'');
+    return `<div class="${cls}">${esc(l)}</div>`;
+  }).join('');
+  log.scrollTop = log.scrollHeight;
+  $('#runPhase').textContent = s.phase || '';
+  if(!s.running){
+    clearInterval(POLL); RUNNING = false;
+    $('#runBtn').disabled = false;
+    if(s.result){
+      const r = s.result;
+      $('#runHint').textContent = `上次：${r.groups} 群 / ${r.messages} 条 / 待办 ${r.todo_count} 条` + (r.latest ? ` · 最新消息 ${r.latest}` : '');
+      toast(`完成：${r.messages} 条消息，待办 ${r.todo_count} 条`);
+      loadPreview(); loadFiles(); loadLogs(); loadState();
+    } else if(s.error){ toast('出错：'+s.error); }
+  }
+}
+
+/* ---------- 预览 ---------- */
+function md2html(md){
+  if(!md) return '';
+  const e = s => (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const inl = s => e(s)
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/(https?:\/\/[^\s<）)]+)/g,'<a href="$1" target="_blank" rel="noreferrer">$1</a>');
+  const out=[]; let list=false, bq=false;
+  const closeL=()=>{ if(list){out.push('</ul>');list=false;} };
+  const closeB=()=>{ if(bq){out.push('</blockquote>');bq=false;} };
+  for(const raw of md.split('\n')){
+    const l = raw.replace(/\s+$/,'');
+    if(!l.trim()){ closeL(); closeB(); continue; }
+    let m;
+    if(m = l.match(/^(#{1,3})\s+(.*)$/)){ closeL(); closeB();
+      const n=m[1].length; out.push(`<h${n}>${inl(m[2])}</h${n}>`); continue; }
+    if(m = l.match(/^(?:-|\d+\.)\s+(.*)$/)){ closeB();
+      if(!list){out.push('<ul>');list=true;} out.push(`<li>${inl(m[1])}</li>`); continue; }
+    if(m = l.match(/^>\s?(.*)$/)){ closeL();
+      if(!bq){out.push('<blockquote>');bq=true;} out.push(inl(m[1])); continue; }
+    closeL(); closeB(); out.push(`<p>${inl(l)}</p>`);
+  }
+  closeL(); closeB();
+  return out.join('\n');
+}
+async function loadPreview(){
+  for(const [id,kind] of [['#md-todos','todos'],['#md-chat','digest'],['#md-ai','report']]){
+    const txt = await api('/api/preview?kind='+kind);
+    const el = $(id);
+    if(txt && txt !== '（还没有生成）'){ el.classList.remove('empty'); el.innerHTML = md2html(txt); }
+  }
+}
+document.querySelectorAll('.tab').forEach(t=>{
+  t.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    $('#'+t.dataset.pane).classList.add('active');
+    if(t.dataset.pane==='pane-logs') loadLogs();
+    if(t.dataset.pane==='pane-files') loadFiles();
+  };
+});
+
+/* ---------- 日志 & 文件 ---------- */
+async function loadLogs(){
+  const d = await api('/api/logs');
+  const el = $('#logList');
+  if(!d.logs || !d.logs.length){ el.innerHTML = '<div class="empty">还没有日志</div>'; return; }
+  el.innerHTML = d.logs.map(l=>`
+    <div class="file-row" onclick="openLog('${l.name}')">
+      <span class="tag">LOG</span><span class="nm">${esc(l.name)}</span>
+      <span class="sz">${l.mtime}</span>
+    </div>`).join('');
+}
+async function openLog(name){
+  const txt = await api('/api/log?name='+encodeURIComponent(name));
+  $('#md-todos').classList.remove('empty');
+  const pre = `<pre style="white-space:pre-wrap;font:12.5px/1.7 ui-monospace,Consolas,monospace">${esc(txt)}</pre>`;
+  $('#md-chat').innerHTML = pre; $('#md-chat').classList.remove('empty');
+  document.querySelector('.tab[data-pane="pane-chat"]').click();
+}
+async function loadFiles(){
+  const d = await api('/api/files');
+  const el = $('#fileList');
+  if(!d.files || !d.files.length){ el.innerHTML = '<div class="empty">还没有生成文件</div>'; return; }
+  el.innerHTML = d.files.map(f=>`
+    <div class="file-row">
+      <span class="tag">${f.label}</span><span class="nm">${esc(f.name)}</span>
+      <span class="sz">${(f.size/1024).toFixed(1)} KB · ${f.mtime}</span>
+    </div>`).join('');
+  $('#resHint').textContent = d.files.length ? `共 ${d.files.length} 个文件` : '';
+}
+
+/* ---------- AI 设置 ---------- */
+const PRESETS = {
+  deepseek:    {base:'https://api.deepseek.com/v1',                 model:'deepseek-chat'},
+  moonshot:    {base:'https://api.moonshot.cn/v1',                  model:'moonshot-v1-8k'},
+  dashscope:   {base:'https://dashscope.aliyuncs.com/compatible-mode/v1', model:'qwen-plus'},
+  zhipu:       {base:'https://open.bigmodel.cn/api/paas/v4',        model:'glm-4-flash'},
+  siliconflow: {base:'https://api.siliconflow.cn/v1',               model:'deepseek-ai/DeepSeek-V3'},
+  ollama:      {base:'http://127.0.0.1:11434/v1',                   model:'qwen2.5:7b'},
+};
+function applyPreset(){
+  const p = PRESETS[$('#llmPreset').value];
+  if(!p) return;
+  $('#llmBase').value = p.base;
+  $('#llmModel').value = p.model;
+  $('#llmOn').checked = true;
+  $('#llmKey').focus();
+}
+function toggleKey(){
+  const k = $('#llmKey');
+  const on = k.type === 'password';
+  k.type = on ? 'text' : 'password';
+  $('#keyBtn').textContent = on ? '隐藏' : '显示';
+}
+function llmPayload(){
+  return {llm:{
+    enabled: $('#llmOn').checked,
+    base_url: $('#llmBase').value.trim(),
+    model: $('#llmModel').value.trim(),
+    api_key: $('#llmKey').value.trim(),
+  }};
+}
+async function saveLlm(){
+  const r = await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(llmPayload())});
+  if(r.ok){
+    toast('AI 设置已保存');
+    $('#llmKey').value = '';
+    loadState();
+  } else toast('保存失败');
+}
+async function testLlm(){
+  $('#llmHint').className = 'kv';
+  $('#llmHint').textContent = '正在测试…';
+  const r = await api('/api/llm/test',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(llmPayload())});
+  $('#llmHint').className = 'kv' + (r.ok ? '' : ' warn');
+  $('#llmHint').textContent = r.message || (r.ok ? '连接正常' : '失败');
+  if(r.ok){ toast('连接正常'); $('#llmKey').value=''; loadState(); }
+}
+
+/* ---------- 状态 ---------- */
+async function loadState(){
+  const s = await api('/api/state');
+  const w = s.wx || {};
+  if(w.ok){
+    $('#wdot').className='dot ok';
+    $('#wtxt').textContent = `微信 ${w.nickname||''} · 密钥已缓存`;
+  }else{
+    $('#wdot').className='dot err';
+    $('#wtxt').textContent = '密钥缺失，请先运行 run_getkey.bat';
+  }
+  const c = s.config || {};
+  $('#schedOn').checked = !!(c.schedule&&c.schedule.enabled);
+  $('#schedTime').value = (c.schedule&&c.schedule.time)||'22:00';
+  $('#daysSel').value = String(c.days||1);
+  const L = c.llm || {};
+  $('#llmOn').checked = !!L.enabled;
+  $('#llmBase').value = L.base_url || '';
+  $('#llmModel').value = L.model || '';
+  if(L.api_key_hint){
+    $('#llmKey').placeholder = `已保存 ${L.api_key_hint} —— 留空则不修改`;
+    $('#llmHint').className = 'kv';
+    $('#llmHint').textContent = `已配置 ${L.api_key_hint}。留空保存不会覆盖它。`;
+  }
+  if(c.last_run){
+    $('#lastRun').innerHTML = `上次运行：<b>${c.last_run.at.replace('T',' ')}</b> · ${c.last_run.groups} 群 · ${c.last_run.messages} 条 · 待办 ${c.last_run.todos}`;
+    $('#runHint').textContent = `上次：${c.last_run.groups} 群 / ${c.last_run.messages} 条 / 待办 ${c.last_run.todos} 条` +
+      (c.last_run.latest ? ` · 最新消息 ${c.last_run.latest}` : '');
+  }
+  if(s.run && s.run.running) startPoll();
+}
+
+loadState(); loadGroups(); loadPreview(); loadFiles(); loadLogs();
+setInterval(()=>{ if(!RUNNING) loadState(); }, 15000);
+</script>
+</body>
+</html>

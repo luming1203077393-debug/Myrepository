@@ -1,0 +1,15 @@
+{
+  "selected": [],
+  "schedule": {
+    "enabled": false,
+    "time": "22:00"
+  },
+  "days": 1,
+  "llm": {
+    "enabled": false,
+    "base_url": "https://api.deepseek.com/v1",
+    "api_key": "",
+    "model": "deepseek-chat"
+  },
+  "last_run": null
+}

@@ -1,0 +1,26 @@
+# ---- 本机私有数据：绝对不能提交 ----
+# 微信数据库密钥 / 你的群选择 / API Key / 聊天记录原文
+wx_info.json
+config.json
+decrypted/
+raw/
+digests/
+reports/
+logs/
+
+# ---- 个人笔记 / 教程，不进仓库 ----
+GIT-TUTORIAL.md
+
+# ---- Python 环境 ----
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- 系统 / 编辑器 / 临时 ----
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+*.log
+.edge*/

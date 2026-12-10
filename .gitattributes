@@ -1,0 +1,11 @@
+# 统一换行，避免 Windows 上 .bat 被 checkout 成 LF 后失效
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.py   text eol=lf
+*.md   text eol=lf
+*.json text eol=lf
+
+# 二进制，别做换行转换
+*.ico binary
+*.exe binary
+*.png binary
