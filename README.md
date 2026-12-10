@@ -3,7 +3,8 @@
 把 Windows 微信 3.9 的聊天记录读出来，交给 AI 归纳成「今天该做什么」。
 全程本地解密，不发消息、不登录第三方客户端。
 
-![界面](ui.png)
+<img width="720" height="500" alt="ui" src="https://github.com/user-attachments/assets/76dbe1ea-c543-4404-8fb1-9e9198391136" />
+
 
 ---
 
