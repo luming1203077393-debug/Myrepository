@@ -263,17 +263,17 @@
         <span class="hint" id="resHint"></span>
       </div>
       <div class="tabs">
-        <button class="tab active" data-pane="pane-todo">待办候选</button>
-        <button class="tab" data-pane="pane-chat">聊天摘要</button>
-        <button class="tab" data-pane="pane-ai">AI 日报</button>
+        <button class="tab active" data-pane="pane-ai">AI 日报</button>
         <button class="tab" data-pane="pane-logs">运行日志</button>
         <button class="tab" data-pane="pane-files">文件</button>
       </div>
-      <div class="pane active" id="pane-todo"><div class="md empty" id="md-todos">还没有生成</div></div>
-      <div class="pane" id="pane-chat"><div class="md empty" id="md-chat">还没有生成</div></div>
-      <div class="pane" id="pane-ai"><div class="md empty" id="md-ai">需要在服务端配置 API Key 才会生成</div></div>
+      <div class="pane active" id="pane-ai"><div class="md empty" id="md-ai">需要在服务端配置 API Key 才会生成</div></div>
       <div class="pane" id="pane-logs">
         <div class="file-list" id="logList"><div class="empty">加载中…</div></div>
+        <div id="logBody" style="display:none;margin-top:12px">
+          <div class="kv" id="logName" style="margin-bottom:6px"></div>
+          <pre id="logText" style="white-space:pre-wrap;font:12.5px/1.7 ui-monospace,Consolas,monospace;background:#0f172a;color:#c8d4e4;border-radius:8px;padding:12px;max-height:340px;overflow:auto"></pre>
+        </div>
       </div>
       <div class="pane" id="pane-files">
         <div class="file-list" id="fileList"><div class="empty">加载中…</div></div>
@@ -419,11 +419,9 @@ function md2html(md){
   return out.join('\n');
 }
 async function loadPreview(){
-  for(const [id,kind] of [['#md-todos','todos'],['#md-chat','digest'],['#md-ai','report']]){
-    const txt = await api('/api/preview?kind='+kind);
-    const el = $(id);
-    if(txt && txt !== '（还没有生成）'){ el.classList.remove('empty'); el.innerHTML = md2html(txt); }
-  }
+  const txt = await api('/api/preview?kind=report');
+  const el = $('#md-ai');
+  if(txt && txt !== '（还没有生成）'){ el.classList.remove('empty'); el.innerHTML = md2html(txt); }
 }
 document.querySelectorAll('.tab').forEach(t=>{
   t.onclick = ()=>{
@@ -449,10 +447,10 @@ async function loadLogs(){
 }
 async function openLog(name){
   const txt = await api('/api/log?name='+encodeURIComponent(name));
-  $('#md-todos').classList.remove('empty');
-  const pre = `<pre style="white-space:pre-wrap;font:12.5px/1.7 ui-monospace,Consolas,monospace">${esc(txt)}</pre>`;
-  $('#md-chat').innerHTML = pre; $('#md-chat').classList.remove('empty');
-  document.querySelector('.tab[data-pane="pane-chat"]').click();
+  $('#logName').textContent = name;
+  $('#logText').textContent = txt;
+  $('#logBody').style.display = 'block';
+  $('#logBody').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 async function loadFiles(){
   const d = await api('/api/files');
