@@ -233,7 +233,7 @@ def render(row):
 
 
 def fetch_messages(selected, days=1):
-    """返回 {群名: [(ts, sender, text)]}"""
+    """返回 {群: [(ts, sender, text, key)]}；key 形如 m4-12345，用于回溯原文"""
     names, _ = load_names()
     now = datetime.datetime.now()
     start = (now - datetime.timedelta(days=max(0, days - 1))).replace(
@@ -258,7 +258,8 @@ def fetch_messages(selected, days=1):
                     sender = names.get(wid, wid) if wid else "某人"
                 body = render(r)
                 if body:
-                    rows[r["StrTalker"]].append((r["CreateTime"], sender, body))
+                    key = f"m{i}-{r['localId']}"
+                    rows[r["StrTalker"]].append((r["CreateTime"], sender, body, key))
         except Exception:
             pass
         c.close()
@@ -267,7 +268,60 @@ def fetch_messages(selected, days=1):
     return rows, start, now
 
 
-# ---------------------------------------------------------------- 待办候选（无 AI 兜底）
+# ---------------------------------------------------------------- 回溯原文
+MSG_KEY_RE = re.compile(r"^m(\d)-(\d+)$")
+
+
+def message_context(key, span=4):
+    """按 m4-12345 这样的编号取原消息 + 前后几条上下文"""
+    m = MSG_KEY_RE.match((key or "").strip())
+    if not m:
+        return {"ok": False, "error": "编号格式不对"}
+    shard, lid = int(m.group(1)), int(m.group(2))
+    try:
+        c = conn(f"MSG{shard}")
+    except Exception:
+        return {"ok": False, "error": "对应的数据库没解密"}
+    c.row_factory = sqlite3.Row
+    names, _ = load_names()
+    try:
+        row = c.execute(
+            "SELECT localId, StrTalker, IsSender, CreateTime, Type, StrContent, BytesExtra "
+            "FROM MSG WHERE localId = ?", (lid,)).fetchone()
+        if not row:
+            return {"ok": False, "error": "找不到这条消息"}
+        talker, ts = row["StrTalker"], row["CreateTime"]
+        # localId 相邻的往往是别的聊天，所以按时间取同一会话前后一段
+        rs = c.execute(
+            "SELECT localId, StrTalker, IsSender, CreateTime, Type, StrContent, BytesExtra "
+            "FROM MSG WHERE StrTalker = ? AND CreateTime BETWEEN ? AND ? ORDER BY CreateTime",
+            (talker, ts - 1800, ts + 1800)).fetchall()
+    finally:
+        c.close()
+
+    idx = next((i for i, r in enumerate(rs) if r["localId"] == lid), None)
+    if idx is not None:                      # 只留前后各 8 条，太长没人看
+        rs = rs[max(0, idx - 8): idx + 9]
+
+    items = []
+    for r in rs:
+        if r["IsSender"]:
+            sender = "我"
+        else:
+            wid = sender_from_extra(r["BytesExtra"])
+            sender = names.get(wid, wid) if wid else "某人"
+        items.append({
+            "key": f"m{shard}-{r['localId']}",
+            "time": datetime.datetime.fromtimestamp(r["CreateTime"]).strftime("%m-%d %H:%M:%S"),
+            "sender": sender,
+            "text": render(r),
+            "self": bool(r["IsSender"]),
+            "current": r["localId"] == lid,
+        })
+    return {"ok": True, "group": names.get(talker, talker), "key": key, "items": items}
+
+
+
 TODO_HINTS = ["截止", "报名", "提交", "填写", "上交", "领取", "前完成", "前交", "私聊", "私信",
               "记得", "别忘了", "问卷", "统计", "接龙", "确认", "务必", "抓紧", "尽快",
               "作业", "考试", "报告", "会议", "签到", "表格", "申请", "缴费"]
@@ -279,7 +333,7 @@ def todo_candidates(rows, group_names):
     out = []
     for u, msgs in rows.items():
         gname = group_names.get(u, u)
-        for ts, sender, body in msgs:
+        for ts, sender, body, key in msgs:
             if len(body) < 4 or body.startswith("[表情]"):
                 continue
             hit = [k for k in TODO_HINTS if k in body]
@@ -291,7 +345,7 @@ def todo_candidates(rows, group_names):
             out.append({
                 "group": gname, "time": datetime.datetime.fromtimestamp(ts).strftime("%m-%d %H:%M"),
                 "sender": sender, "text": body[:400], "dates": dates, "at_all": at_all,
-                "score": score,
+                "score": score, "key": key,
             })
     out.sort(key=lambda x: -x["score"])
 
@@ -316,11 +370,14 @@ def todo_candidates(rows, group_names):
 
 
 # ---------------------------------------------------------------- 渲染
-def build_markdown(rows, group_names, start, now, days):
+def build_markdown(rows, group_names, start, now, days, with_ids=False):
+    """with_ids=True 时每行前面带 [m4-123] 标记，让模型能引用回原文"""
     total = sum(len(v) for v in rows.values())
     lines = [f"# 微信群聊摘要 {start:%Y-%m-%d} ~ {now:%m-%d}", "",
              f"- 生成: {now:%Y-%m-%d %H:%M}",
              f"- 群: {len(rows)} 个 / 消息: {total} 条", ""]
+    if with_ids:
+        lines += ["每条消息前面方括号里是它的编号，引用原文时用这个编号。", ""]
     for u, msgs in rows.items():
         gname = group_names.get(u, u)
         lines.append(f"\n## 【{gname}】 {len(msgs)} 条\n")
@@ -328,7 +385,7 @@ def build_markdown(rows, group_names, start, now, days):
             lines.append("_(这段时间没有新消息)_")
             continue
         last_s, last_t, last_day = None, None, None
-        for ts, sender, body in msgs:
+        for ts, sender, body, key in msgs:
             t = datetime.datetime.fromtimestamp(ts)
             day = t.strftime("%m-%d")
             if days > 1 and day != last_day:
@@ -337,7 +394,8 @@ def build_markdown(rows, group_names, start, now, days):
                 last_day = day
             same = (sender == last_s and last_t and ts - last_t < 120)
             head = "" if same else f"**{sender}**: "
-            lines.append(f"{t:%H:%M} {head}{body}")
+            tag = f"[{key}] " if with_ids else ""
+            lines.append(f"{tag}{t:%H:%M} {head}{body}")
             last_s, last_t = sender, ts
     return "\n".join(lines)
 
@@ -391,7 +449,7 @@ def test_llm(cfg):
 
 
 def call_llm(cfg, digest_md, todos):
-    """可选：配置了 api_key 就调模型生成日报"""
+    """可选：配置了 api_key 就调模型生成日报（要求标注来源编号，便于回溯原文）"""
     import urllib.request
     llm = cfg.get("llm", {})
     if not llm.get("enabled") or not llm.get("api_key"):
@@ -402,9 +460,13 @@ def call_llm(cfg, digest_md, todos):
         "## 🔴 48小时内到期\n## 🟡 本周内\n## 🟢 知道就行\n## ⚪ 群里没结论的\n## 📌 有人点名等我回应\n"
         "要求：每条写清【哪个群】【谁说的】【截止时间】；合并多个群里的同一条通知；"
         "不要编造摘要里没有的内容；没有内容的板块写“无”。\n\n"
-        "=== 聊天摘要 ===\n" + digest_md[:20000]
+        "【重要】摘要里每条消息前面方括号里是它的编号，例如 [m4-12345]。\n"
+        "每一条结论的末尾必须附上它依据的消息编号，格式：[[m4-12345]]，多条就写 [[m4-123]][[m4-124]]。\n"
+        "没有依据不要写编号，也不要把编号写进正文。\n\n"
+        "=== 聊天摘要（带编号）===\n" + digest_md[:24000]
         + "\n\n=== 待办候选 ===\n"
-        + "\n".join(f"- [{t['group']}] {t['sender']}: {t['text'][:200]}" for t in todos[:40])
+        + "\n".join(f"- [{t['group']}] {t['sender']}: {t['text'][:200]} [{t.get('key','')}]"
+                    for t in todos[:40])
     )
     body = json.dumps({
         "model": llm.get("model") or "deepseek-chat",
@@ -446,9 +508,12 @@ def run(days=None, log=None):
     log.add(f"取到 {total} 条消息")
 
     digest = build_markdown(rows, group_names, start, now, days)
+    digest_ids = build_markdown(rows, group_names, start, now, days, with_ids=True)
     dpath = os.path.join(DIG, f"{now:%Y-%m-%d}_chat.md")
     with open(dpath, "w", encoding="utf-8") as f:
         f.write(digest)
+    with open(os.path.join(DIG, f"{now:%Y-%m-%d}_chat_indexed.md"), "w", encoding="utf-8") as f:
+        f.write(digest_ids)
     log.add(f"摘要已写入 {os.path.basename(dpath)}")
 
     todos = todo_candidates(rows, group_names)
@@ -459,7 +524,7 @@ def run(days=None, log=None):
     log.add(f"待办已写入 {os.path.basename(tpath)}")
 
     rpath, err = None, None
-    ai, err = call_llm(cfg, digest, todos)
+    ai, err = call_llm(cfg, digest_ids, todos)
     if ai:
         rpath = os.path.join(REP, f"{now:%Y-%m-%d}_AI日报.md")
         with open(rpath, "w", encoding="utf-8") as f:

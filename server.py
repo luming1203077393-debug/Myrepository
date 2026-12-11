@@ -55,9 +55,12 @@ def _do_run(days, trigger):
         add(f"取到 {total} 条消息" + (f"，最新一条 {datetime.datetime.fromtimestamp(latest):%H:%M:%S}" if latest else ""))
 
         digest = wxpipe.build_markdown(rows, group_names, start, now, days)
+        digest_ids = wxpipe.build_markdown(rows, group_names, start, now, days, with_ids=True)
         dpath = os.path.join(wxpipe.DIG, f"{now:%Y-%m-%d}_chat.md")
         with open(dpath, "w", encoding="utf-8") as f:
             f.write(digest)
+        with open(os.path.join(wxpipe.DIG, f"{now:%Y-%m-%d}_chat_indexed.md"), "w", encoding="utf-8") as f:
+            f.write(digest_ids)
         add(f"摘要 → {os.path.basename(dpath)}")
 
         todos = wxpipe.todo_candidates(rows, group_names)
@@ -66,7 +69,7 @@ def _do_run(days, trigger):
             f.write(wxpipe.build_todo_markdown(todos, now))
         add(f"待办候选 {len(todos)} 条 → {os.path.basename(tpath)}")
 
-        ai, err = wxpipe.call_llm(cfg, digest, todos)
+        ai, err = wxpipe.call_llm(cfg, digest_ids, todos)
         rpath = None
         if ai:
             rpath = os.path.join(wxpipe.REP, f"{now:%Y-%m-%d}_AI日报.md")
@@ -239,6 +242,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": "not found"}, 404)
                 with open(fp, encoding="utf-8", errors="replace") as f:
                     return self._text(f.read())
+            if p == "/api/msg":
+                key = q.get("id", [""])[0]
+                return self._json(wxpipe.message_context(key))
             if p == "/api/preview":
                 kind = q.get("kind", ["digest"])[0]
                 base = {"digest": wxpipe.DIG, "todos": wxpipe.REP, "report": wxpipe.REP}.get(kind, wxpipe.DIG)

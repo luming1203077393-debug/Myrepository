@@ -11,6 +11,7 @@ DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 
 
 def _inline(s):
+    s = re.sub(r"\[\[m\d+-\d+\]\]", "", s or "")   # 去掉原文编号（html 里点不了）
     s = html.escape(s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)

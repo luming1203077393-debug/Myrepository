@@ -116,6 +116,27 @@
   .md h3 + blockquote{margin-top:4px}
   .md code{background:#f1f3f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
   .md a{color:var(--accent)}
+  .cite{display:inline-block;padding:0 5px;margin:0 2px;border-radius:5px;background:#eef4ff;
+    color:var(--accent);font-size:11px;line-height:1.5;cursor:pointer;border:1px solid #dbe6ff;
+    vertical-align:1px;user-select:none}
+  .cite:hover{background:var(--accent);color:#fff}
+
+  /* ---------- 原文抽屉 ---------- */
+  #ctx{position:fixed;right:18px;bottom:18px;width:560px;max-width:calc(100vw - 36px);
+    max-height:62vh;background:#fff;border:1px solid var(--line);border-radius:12px;
+    box-shadow:0 16px 44px rgba(15,23,42,.20);display:none;z-index:60;overflow:hidden}
+  #ctx.show{display:flex;flex-direction:column}
+  #ctx-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);
+    font-size:13px;font-weight:600;background:#fafbfc}
+  #ctx-h .x{margin-left:auto;cursor:pointer;color:var(--sub);font-weight:400;font-size:15px;line-height:1}
+  #ctx-h .x:hover{color:var(--text)}
+  #ctx-b{padding:8px 10px;overflow:auto}
+  .msg{display:flex;gap:10px;padding:6px 8px;border-radius:7px}
+  .msg.cur{background:#fff8e6;box-shadow:inset 3px 0 0 #f0b429}
+  .msg .tm{color:#9aa3af;font-size:11px;flex:none;width:46px;padding-top:2px}
+  .msg .who{color:var(--sub);flex:none;width:72px;text-align:right;font-size:12px;padding-top:1px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .msg .txt{white-space:pre-wrap;word-break:break-word;font-size:13px;flex:1;min-width:0}
   .md ul,.md ol{margin:6px 0;padding-left:22px}
   .md li{margin:3px 0}
 
@@ -284,6 +305,11 @@
 
 <div class="toast" id="toast"></div>
 
+<div id="ctx">
+  <div id="ctx-h"><span id="ctx-t">原文</span><span class="x" onclick="closeCtx()">✕</span></div>
+  <div id="ctx-b"></div>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
 let GROUPS = [], SEL = new Set(), RUNNING = false, POLL = null;
@@ -399,6 +425,7 @@ function md2html(md){
   const inl = s => e(s)
     .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
     .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\[\[(m\d+-\d+)\]\]/g, (_,k)=>`<span class="cite" title="查看原文" onclick="showMsg('${k}')">↗</span>`)
     .replace(/(https?:\/\/[^\s<）)]+)/g,'<a href="$1" target="_blank" rel="noreferrer">$1</a>');
   const out=[]; let list=false, bq=false;
   const closeL=()=>{ if(list){out.push('</ul>');list=false;} };
@@ -423,6 +450,23 @@ async function loadPreview(){
   const el = $('#md-ai');
   if(txt && txt !== '（还没有生成）'){ el.classList.remove('empty'); el.innerHTML = md2html(txt); }
 }
+
+/* ---------- 追溯原文 ---------- */
+async function showMsg(key){
+  const d = await api('/api/msg?id='+encodeURIComponent(key));
+  if(!d.ok){ toast(d.error || '找不到原文'); return; }
+  $('#ctx-t').textContent = d.group + ' · 原文';
+  $('#ctx-b').innerHTML = d.items.map(it=>`
+    <div class="msg ${it.current?'cur':''}">
+      <div class="tm">${esc(it.time.slice(6))}</div>
+      <div class="who">${it.self?'我':esc(it.sender)}</div>
+      <div class="txt">${esc(it.text)}</div>
+    </div>`).join('');
+  $('#ctx').classList.add('show');
+  const cur = $('#ctx-b .msg.cur');
+  if(cur) cur.scrollIntoView({block:'center'});
+}
+function closeCtx(){ $('#ctx').classList.remove('show'); }
 document.querySelectorAll('.tab').forEach(t=>{
   t.onclick = ()=>{
     document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
